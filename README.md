@@ -1,81 +1,90 @@
-Date: 06.02.2022
-Version: 2.0.3 - 20220206
+Date: 11-2025
 
-# oled_phoniebox
-oled_phoniebox
-Based on https://github.com/rm-hull/luma.oled
+# oled_phoniebox on Bookworm
 
-Tested with this display (affiliate Link): <a href="https://amzn.to/2SjPFPt" target="_blank">https://amzn.to/2SjPFPt</a>
+This repository is a fork of splitti/oled_phoniebox (original project: https://github.com/splitti/oled_phoniebox) which provides OLED display support for the Phoniebox / RPi-Jukebox-RFID project using luma.oled.
 
+**Why this fork?**
+
+Root cause: Bookworm’s default gpio backend produces very-rapid spurious edges for your hardware that were interpreted as many presses; the previous version (Bullseye) used a different backend and did not show this behavior.
+Fix applied to gpio-buttons.py (on-device): removed forced backend changes that caused the service to fail, and added a backend-agnostic software debounce wrapper for when_pressed handlers plus a small bounce_time — this prevents the sub-millisecond PRESSED/RELEASED bursts from firing multiple actions while leaving when_held behavior intact. After that change the service starts normally and the duplicate-presses are gone on your Bookworm device.
+Display/I2C note: the display was disabled because I2C was off; the command sudo raspi-config nonint do_i2c 0 re-enabled I2C and restored the display. Therefor a a one-line call to the installer was added so the installer will enable I2C via raspi-config on systems where it was disabled.
+
+**Preview**
 | Start Screen | Play View Full | Play View Mixed | Play View Lite | Info Screen | Pause Screen | Play Screen | Vol Down Screen | Vol Up Screen |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ![Caption](preview/Start_Screen.jpg "Caption") | ![Caption](preview/Play_View-full.jpg "Caption") | ![Caption](preview/Play_View-mixed.jpg "Caption") | ![Caption](preview/Play_View-lite.jpg "Caption") | ![Caption](preview/Info_Screen.jpg "Caption") | ![Caption](preview/Pause_Screen.jpg "Caption") | ![Caption](preview/Play_Screen.jpg "Caption") | ![Caption](preview/VolumeDown_Screen.jpg "Caption") | ![Caption](preview/VolumeUp_Screen.jpg "Caption") |
+| ![Caption](preview/Start_Screen.jpg "Caption") | ![Caption](preview/Play_View-full.jpg "Caption") | ![Caption](preview/Play_View-mixed.jpg "Caption") | ![Caption](preview/Play_View-lite.jpg "Caption") | ![Caption](preview/Info_Screen.jpg "Caption") | ![Caption](preview/Pause_Screen.jpg "Caption") | ![Caption](preview/Play_Screen.jpg "Caption") | ![Caption](preview/Vol_Down_screen.jpg "Caption") | ![Caption](preview/Vol_Up_screen.jpg "Caption")
 
-My finished Box on Youtube: <a href="https://youtu.be/GpHAbM0JIt4" target="_blank">Die drei ??? Kids Phoniebox</a>
+Installation (quick start)
+--------------------------
+Note: The installer will create the directory `oled_phoniebox` in the home directory of the user executing it. Renaming or moving this folder will break the service.
 
-Youtube Information Video: <a href="https://youtu.be/bEJN0BWdAXY" target="_blank">German Youtube Video</a>
+1. Deactivate conflicting buttons (if needed)
+- Some displays may use the same GPIO pin as the jukebox4kids shutdown command. If so, edit gpio-buttons.py to comment out the shutdown button entry. For example:
+  > sed -i -e "s:shut = Button(3, hold_time=2):#shut = Button(3, hold_time=2):g" ~/RPi-Jukebox-RFID/scripts/gpio-buttons.py
 
-Forum: <a href="https://forum-raspberrypi.de/forum/thread/41465-oled-display-fuer-die-phoniebox/" target="_blank">German Forum</a>
+2. Service installation (run as the user that runs Phoniebox, e.g. `pi`)
+- Download and **run the installer script**. The installer will place the oled_phoniebox folder into your home directory:
+  > cd; rm o4p_installer.sh; wget https://raw.githubusercontent.com/jonaskor/oled_phoniebox/master/scripts/install/o4p_installer.sh; chmod +x o4p_installer.sh; ./o4p_installer.sh
 
-My Phoniebox Project (german only): <a href="https://splittscheid.de/phoniebox-bauanleitung-toniebox-alternative/" target="_blank">My Selfmade Phoniebox</a>
+- Important: Depending on the Phoniebox version and filesystem changes, running the installer again is currently the recommended way to update this addon (git pull may not work reliably due to install-time filesystem changes).
 
-## Installation Steps
+3. I2C and dependencies
+- Ensure I2C is enabled on your Raspberry Pi (raspi-config -> Interface Options -> I2C).
+- The installer will attempt to install required python packages and systemd service files. If the display service fails to start, check system logs and ensure i2c-dev is available (sometimes kernel modules load late; see FAQ below).
 
-### Deactivate Buttons
-It is possible, that the Display uses the same GPIO like the Shut-Command of the jukebox4kids. In this case, you should edit the file gpio-buttons.py like this
-> sed -i -e "s:shut = Button(3, hold_time=2):#shut = Button(3, hold_time=2):g" ~/RPi-Jukebox-RFID/scripts/gpio-buttons.py
+Contrast Control (optional)
+- You can add hardware button control for contrast by editing `~/RPi-Jukebox-RFID/scripts/gpio-buttons.py` to call the contrast scripts when a button is pressed. Example commands:
+  > python3 ../oled_phoniebox/scripts/contrast/contrast_up.py
+  > python3 ../oled_phoniebox/scripts/contrast/contrast_down.py
 
-### Service Installation
-Please notice:
-This installer will create the directory oled_phoniebox in the home-Directory of the user. If you try to rename or move this folder, the service stops working.
-Run the following code with the user pi for the installer:
+Controls & Features
+-------------------
+- Lite and Full display modes (parent / kids mode) — toggle via the special button action (Prev+Next hold).
+- Scrolling text support for long titles (letter scrolling).
+- Play progress bar (0 - 100%).
+- Wifi signal display and status screens (radio metadata when available).
+- Shutdown image and improved shutdown handling.
+- Contrast control scripts for hardware-driven contrast changes.
+- Compatible with RPi-Jukebox-RFID (Phoniebox). Uses luma.oled for display rendering.
 
-> cd; rm o4p_installer.sh; wget https://raw.githubusercontent.com/splitti/oled_phoniebox/master/scripts/install/o4p_installer.sh; chmod +x o4p_installer.sh; ./o4p_installer.sh
-
-### Contrast Control
-You can add Contrast Control while editing the ~/RPi-Jukebox-RFID/scripts/gpio-buttons.py. You can find an example here: <a href="https://github.com/splitti/oled_phoniebox/tree/master/scripts/gpio-buttons" target="_blank">https://github.com/splitti/oled_phoniebox/tree/master/scripts/gpio-buttons</a>
-Add a Button press and start these commands:
-> python3 ../oled_phoniebox/scripts/contrast/contrast_up.py
-> python3 ../oled_phoniebox/scripts/contrast/contrast_down.py
-
-### Just another Feature
-Press Prev- and Next-Button together for two or more seconds, and you get some Information about your WiFi and the installed oled_phoniebox-Version. If you press the buttons again, you can change the Display-Mode.
-
-## Spend me a coffee
-<a href="http://paypal.me/splittscheid" target="_blank">paypal.me</a>
-
-## FAQ
-How can i switch between lite or full version?
+FAQ
+---
+How can I switch between lite or full version?
 - Press and hold Next and Prev together for 2 seconds or more. The Information Screens will be displayed. Press and hold Next and Prev again for 2 seconds and the mode will be changed.
 
-How should i update the oled_phoniebox?
-- This time, the only way is to run the installer again, because there are different changes in the file-system. git pull does not work here!
+How should I update the oled_phoniebox?
+- At the moment, re-run the installer to update because some changes affect the filesystem layout. Running `git pull` in the installed folder may not apply all required installation steps.
 
+Troubleshooting
+- Service won't start: check `journalctl -u oled_phoniebox.service` (or the service name used by the installer) and make sure `i2c-dev` and required Python packages are available.
+- Display shows nothing: confirm wiring, I2C enabled, and that the correct driver and address are configured.
 
-## Thank you
+Thank you / Credits
+-------------------
 Contributors and Testers:
 - <a href="https://forum-raspberrypi.de/user/53531-uelly/" target="_blank">uelly</a>
 - <a href="https://forum-raspberrypi.de/user/53205-carver/" target="_blank">carver</a>
 
-Github:
+Github projects referenced:
+- <a href="https://github.com/splitti/oled_phoniebox" target="_blank">oled_phoniebox</a> 
 - <a href="https://github.com/rm-hull/luma.oled" target="_blank">Luma.Oled</a>
 - <a href="https://github.com/rm-hull/luma.examples" target="_blank">Luma.Examples</a>
-- <a href="https://github.com/MiczFlor/RPi-Jukebox-RFID" target="_blank">RPi-Jukebox-RFID also known as Phoniebox</a>
+- <a href="https://github.com/MiczFlor/RPi-Jukebox-RFID" target="_blank">RPi-Jukebox-RFID (Phoniebox)</a>
 
-Image (music.png):
-- https://pixabay.com/de/noten-musik-melodie-musiknote-2570451
+Images and Fonts
+- Image (music.png): https://pixabay.com/de/noten-musik-melodie-musiknote-2570451
+- Images (cardhand and musiccard) based on:
+  - https://pixabay.com/de/turm-mikrowelle-wireless-signal-34981/
+  - https://pixabay.com/de/klavier-noten-musik-klavier-musical-2460937/
+  - https://pixabay.com/de/hand-karte-halten-angabe-ticket-307636/
+  - https://pixabay.com/de/herunterfahren-macht-off-auf-icon-2935465/
+- Fonts:
+  - https://www.dafont.com/bitstream-vera-mono.font
+  - https://www.dafont.com/wifi.font
 
-Images (cardhand and musiccard) based on:
-- https://pixabay.com/de/turm-mikrowelle-wireless-signal-34981/
-- https://pixabay.com/de/klavier-noten-musik-klavier-musical-2460937/
-- https://pixabay.com/de/hand-karte-halten-angabe-ticket-307636/
-- https://pixabay.com/de/herunterfahren-macht-off-auf-icon-2935465/
-
-Font:
-- https://www.dafont.com/bitstream-vera-mono.font
-- https://www.dafont.com/wifi.font
-
-## Changelog
+Changelog before fork
+---------
 - 06.02.2022 - 2.0.3 - 20220206
   - Bugfix:
     - https://github.com/splitti/oled_phoniebox/issues/9#issue-1125147086 fixed
@@ -109,11 +118,11 @@ Font:
 - 26.06.2019 - Version 1.8.3 - 20190626
   - Features:
     - New Mixed Mode
-	- Special Button Hint optimized
-	- Shorter Duration Time of Status like Play, Vol Up/Down
+    - Special Button Hint optimized
+    - Shorter Duration Time of Status like Play, Vol Up/Down
 - 31.01.2019 - Version 1.7.1 - 20190131
   - Bugfix:
-    - The information on the radio stream was not displayed correctly: fixed (Issue: <a href="https://github.com/splitti/oled_phoniebox/issues/2#issuecomment-456209931">https://github.com/splitti/oled_phoniebox/issues/2#issuecomment-456209931</a>)
+    - The information on the radio stream was not displayed correctly: fixed (Issue: <a href="https://github.com/splitti/oled_phoniebox/issues/2#issuecomment-456209931">https://github.com/splitti/oled_phoniebox/issues/2</a>)
     - Fixing some small errors
   - Features:
     - Mute Image
@@ -128,7 +137,7 @@ Font:
     - Button Replacement
   - Features:
     - New updated Scrolling (Letter Scrolling)
-	- Wifi gets a new view
+    - Wifi gets a new view
 - 11.01.2019 - Version 1.3.6
   - Bugfixing
   - Code optimized
